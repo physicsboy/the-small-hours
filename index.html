@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The small hours</title>
+<meta name="claude:search" content="A short, gentle lighthouse game. You swing the lamp's beam across a dark sea to find small ships with odd cargoes and turn them away from the rocks before dawn. Drawn in plum, teal and pale lamplight, it lasts about eighty seconds and ends with the keeper's log.">
+<meta name="description" content="A short, gentle lighthouse game. Keep the lamp until dawn and turn the ships away from the rocks.">
+<link rel="canonical" href="https://physicsboy.github.io/the-small-hours/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="The small hours">
+<meta property="og:description" content="A short, gentle lighthouse game. Keep the lamp until dawn and turn the ships away from the rocks.">
+<meta property="og:url" content="https://physicsboy.github.io/the-small-hours/">
+<meta property="og:image" content="https://physicsboy.github.io/the-small-hours/preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<link href="https://fonts.googleapis.com/css2?family=IM+Fell+English&family=Alegreya+Sans:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--ink:#fdf3dc;--plum:#2a1636;--coral:#ff7a6b}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--plum);color:var(--ink);font:17px/1.5 "Alegreya Sans",system-ui,sans-serif;overflow:hidden}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
+h1,h2{font:400 clamp(38px,8vw,52px)/1.05 "IM Fell English",Georgia,serif;margin:0 0 12px}
+p{margin:0 0 18px}
+button{font:700 17px "Alegreya Sans",system-ui,sans-serif;min-height:46px;padding:0 22px;border:0;border-radius:23px;background:var(--coral);color:#2a1020;cursor:pointer}
+button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+#say{position:fixed;left:0;right:0;bottom:0;padding:14px max(16px,5vw) 18px;background:#1a0d24;min-height:84px;pointer-events:none}
+#say b{display:block}
+#snd{position:fixed;right:16px;top:14px;background:#1a0d24;color:var(--ink);font-weight:400;font-size:15px;min-height:44px}
+.card{position:fixed;right:max(16px,6vw);top:50%;transform:translateY(-50%);width:min(430px,calc(100% - 32px));max-height:calc(100% - 32px);overflow:auto;background:#1a0d24;padding:26px 28px 28px;border-radius:6px}
+[hidden]{display:none!important}
+ul{list-style:none;margin:0 0 20px;padding:0}
+li{padding:7px 0;border-top:1px solid #4a2f58;font-size:16px;line-height:1.35}
+li.lost{color:#ffab9f}
+</style></head><body>
+<canvas id="c" role="img" aria-label="A lighthouse on a rock at night, with ships approaching in the dark"></canvas>
+<div id="say" aria-live="polite" hidden></div>
+<button id="snd" aria-pressed="true">Sound on</button>
+<section class="card" id="intro"><h1>The small hours</h1>
+<p>You keep the lamp until dawn. Ships are out there, and none of them can see the rocks. Hold the beam on each one until it turns away, and keep it moving: a still lamp falls asleep.</p>
+<p>Move with a mouse, a finger or the up and down arrow keys. It takes about eighty seconds.</p>
+<button id="go">Light the lamp</button></section>
+<section class="card" id="end" hidden><h2>Morning</h2><p id="sum"></p><ul id="log"></ul><button id="again">Keep another night</button></section>
+<script>
+{
+const $=i=>document.getElementById(i),c=$('c'),g=c.getContext('2d'),NIGHT=80,still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const CARGO=[
+["The Patient Heron","four hundred umbrellas, all left on trains","Much obliged. It has started to rain."],
+["Marginalia","library books returned a century late","We are hoping they waive the fine."],
+["Second Breakfast","marmalade, and one stowaway bear of no fixed address","He says thank you. He is very sticky."],
+["The Odd Sock","exactly what you would expect","Tell no one. They think it is the dryer."],
+["Aunt Philippa","a grand piano and someone still playing it","He takes requests, but only slow ones."],
+["Tuesday","spare Tuesdays, for people who ran out","We can let you have one cheap."],
+["The Unsent Letter","post addressed to the moon","Any chance you could aim that higher?"],
+["Gudrun's Folly","eleven geese, who are in charge","The geese have noted your cooperation."],
+["Little Thunder","weather, mostly secondhand","Do not open the green crate."],
+["The Quiet Word","a choir on strict vocal rest","(Forty people wave.)"],
+["Barnacle Bill of Rights","lawyers for the local crabs","Our clients own that rock, incidentally."],
+["Hypotenuse","triangles","We always take the shortest route."],
+["The Last Biscuit","nobody will say","We were all being polite about it."],
+["Moth and Sons","lamps, lanterns, more lamps","Oh, that IS a nice one."],
+["Perhaps","a crew that never quite decided to leave","Left, then? Or, no. Left. Left."],
+["Saint Elsewhere","maps of places that moved","According to this, you are a forest."],
+["The Borrowed Ladder","one ladder, going home after nine years","He has probably noticed by now."],
+["Wobbly Margaret","jelly, unrefrigerated","Please. No sudden waves."],
+["The Early Bird","worms","It is less glamorous than the saying."],
+["Lullaby","yawns in sealed jars","One got loose. Sorry about th... aaah."],
+["Ambergris and Toast","a chef looking for the sea's best salt","It turns out it is all quite similar."],
+["The Long Way Round","a honeymoon, forty years in","We were never in any hurry."]];
+const HUE=['#ff7a6b','#f6c65b','#59c9b5','#e78bc0','#8fb8ff','#f2efe2'];
+let W,H,S,lx,ly,hz,ang=.35,aim=.35,on=0,t=0,last=0,ships=[],deck=[],next=0,log=[],whale,ac,snd=true,key=0,doze=0,held=0;
+const stars=Array.from({length:110},()=>[Math.random(),Math.random(),Math.random()]);
+function size(){const d=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;c.width=W*d;c.height=H*d;g.setTransform(d,0,0,d,0,0);S=Math.max(.62,Math.min(1.25,Math.min(W/900,H/620)));lx=Math.max(62,W*.15);hz=H*.44;ly=hz-95*S}
+addEventListener('resize',size);size();
+const mix=(a,b,k)=>'#'+[1,3,5].map(i=>Math.round(parseInt(a.substr(i,2),16)*(1-k)+parseInt(b.substr(i,2),16)*k).toString(16).padStart(2,'0')).join('');
+function toot(f,l=.5,v=.05){if(!snd||!ac)return;for(const m of[1,1.5]){const o=ac.createOscillator(),a=ac.createGain(),n=ac.currentTime;o.type='triangle';o.frequency.value=f*m;a.gain.setValueAtTime(0,n);a.gain.linearRampToValueAtTime(v,n+.06);a.gain.exponentialRampToValueAtTime(.0001,n+l);o.connect(a).connect(ac.destination);o.start();o.stop(n+l)}}
+function say(a,b){const s=$('say'),h=document.createElement('b');h.textContent=a;s.replaceChildren(h,b)}
+function start(){ac=ac||new(window.AudioContext||window.webkitAudioContext||function(){})();ac.resume?.();ships=[];log=[];t=0;next=.6;whale={at:34+Math.random()*14,seen:0};deck=[...CARGO].sort(()=>Math.random()-.5);on=1;$('intro').hidden=$('end').hidden=true;$('say').hidden=$('snd').hidden=false;say('The lamp is lit.','Look for small lanterns out on the water.');c.focus()}
+function finish(){on=2;$('say').hidden=$('snd').hidden=true;const ok=log.filter(l=>l.ok).length,n=log.length;
+$('sum').textContent=ok===n?`All ${n} ships home, and not a scratch on any of them. The kettle is on.`:`${ok} of ${n} ships turned in time. Everyone else climbed out onto the rocks, damp but fine, and is having tea in your kitchen.`;
+$('log').replaceChildren(...log.map(l=>{const e=document.createElement('li');e.className=l.ok?'':'lost';e.textContent=`${l.n}: ${l.c}${l.ok?'':' (now all over the rocks)'}`;return e}));$('end').hidden=false;$('end').scrollTop=0;$('again').focus({preventScroll:true})}
+function spawn(){const d=deck.pop();if(!d)return;const z=Math.random(),floor=H-100;ships.push({n:d[0],c:d[1],m:d[2],z,x:W+60,y:hz+30*S+z*(floor-hz-42*S),v:(W-lx)/(15-t/NIGHT*4+Math.random()*3),k:0,s:0,h:HUE[Math.random()*6|0],kind:Math.random()*3|0,p:Math.random()*6})}
+const inBeam=(x,y)=>{const a=Math.atan2(y-ly,x-lx);return doze<3&&Math.abs(a-ang)<.065+14*S/Math.hypot(x-lx,y-ly)};
+function ship(s,now){const q=S*(.65+s.z*.7),b=still?0:Math.sin(now*1.6+s.p),lit=Math.min(1,s.glow||0),col=(a)=>mix('#1b1230',a,.12+.88*lit);
+g.save();g.translate(s.x,s.y+b*2);g.scale(q*(s.s===1?-1:1),q);g.rotate(b*.035+(s.s===2?-.35:0));
+g.fillStyle=col('#e9dcc0');
+if(s.kind===0){g.beginPath();g.moveTo(2,-64);g.quadraticCurveTo(-34,-36,-30,-14);g.lineTo(2,-14);g.fill();g.fillStyle=col(s.h);g.beginPath();g.moveTo(7,-56);g.quadraticCurveTo(28,-34,27,-14);g.lineTo(7,-14);g.fill();g.fillStyle=col('#6b4433');g.fillRect(2,-68,4,60)}
+else if(s.kind===1){g.fillRect(-12,-30,34,20);g.fillStyle=col(s.h);g.fillRect(4,-52,13,23);g.fillStyle=col('#2b2140');g.fillRect(4,-52,13,6);g.fillStyle=col('#ffd98a');for(const x of[-7,3,13])g.fillRect(x,-24,5,6)}
+else{g.fillRect(6,-34,20,24);g.fillStyle=col('#ffd98a');g.fillRect(10,-29,7,8);g.fillStyle=col('#b9824e');g.fillRect(-26,-24,15,14);g.fillStyle=col('#d79c60');g.fillRect(-12,-20,13,10);g.fillStyle=col('#6b4433');g.fillRect(-2,-56,3,46)}
+g.beginPath();g.moveTo(-42,-13);g.lineTo(40,-13);g.quadraticCurveTo(36,10,24,11);g.lineTo(-24,11);g.quadraticCurveTo(-35,6,-42,-13);g.fillStyle=col(s.h);g.fill();g.save();g.clip();g.fillStyle=col('#4a2440');g.fillRect(-45,1,90,12);g.restore();
+g.fillStyle='#ffd98a';g.beginPath();g.arc(-36,-18,3.2,0,7);g.fill();g.globalAlpha=.2;g.beginPath();g.arc(-36,-18,9,0,7);g.fill();g.restore();
+if(s.s===0&&s.k>0){g.strokeStyle='#fdf3dc';g.lineWidth=3;g.beginPath();g.arc(s.x,s.y-82*q,9,-1.57,-1.57+6.28*s.k);g.stroke()}}
+function sea(y,col,amp,now,f){g.fillStyle=col;g.beginPath();g.moveTo(0,H);for(let x=0;x<=W+20;x+=20)g.lineTo(x,y+Math.sin(x*f+now)*amp+Math.sin(x*f*2.3-now*.7)*amp*.5);g.lineTo(W+20,H);g.fill()}
+function tower(now){const s=S;g.save();g.translate(lx,hz);g.scale(s,s);
+g.fillStyle='#120a1c';g.beginPath();g.moveTo(-260,900);g.lineTo(-260,20);g.quadraticCurveTo(-120,-6,-60,14);g.quadraticCurveTo(-20,2,34,18);g.quadraticCurveTo(66,34,72,66);g.quadraticCurveTo(106,84,112,130);g.quadraticCurveTo(150,200,142,300);g.lineTo(150,900);g.fill();
+g.fillStyle='#3b2348';g.beginPath();g.moveTo(-50,18);g.quadraticCurveTo(10,8,34,20);g.quadraticCurveTo(60,36,64,62);g.quadraticCurveTo(24,34,-50,30);g.fill();
+g.fillStyle='#f2e4cc';g.fillRect(-88,-14,46,34);g.fillStyle='#8c2f45';g.beginPath();g.moveTo(-95,-14);g.lineTo(-65,-38);g.lineTo(-35,-14);g.fill();g.fillStyle='#ffd98a';g.fillRect(-78,-4,11,12);
+const T=()=>{g.beginPath();g.moveTo(-24,20);g.lineTo(-14,-80);g.lineTo(14,-80);g.lineTo(24,20);g.closePath()};
+T();g.fillStyle='#f7ebd3';g.fill();g.save();T();g.clip();g.fillStyle='#ff7a6b';g.fillRect(-30,-62,60,20);g.fillRect(-30,-20,60,20);g.fillStyle='#2a163655';g.beginPath();g.moveTo(-24,20);g.lineTo(-14,-80);g.lineTo(-4,-80);g.lineTo(-6,20);g.fill();g.restore();
+g.fillStyle='#2b1838';g.fillRect(-20,-84,40,5);g.fillStyle='#fff3c4';g.fillRect(-10,-106,20,22);g.fillStyle='#2b1838';g.fillRect(-1,-106,2,22);g.fillStyle='#8c2f45';g.beginPath();g.moveTo(-15,-106);g.quadraticCurveTo(0,-128,15,-106);g.fill();g.fillRect(-1,-128,2,10);
+const m=still?0:now*2.2;g.fillStyle='#fdf3dc';g.beginPath();g.ellipse(Math.cos(m)*24,-96+Math.sin(m*1.7)*13,3.4,1.8,m,0,7);g.fill();g.restore()}
+function frame(ms){const now=ms/1000,dt=Math.min(.05,now-last);last=now;
+if(on===1)t+=dt;const d=on===0?0:Math.max(0,Math.min(1,(t-NIGHT*.72)/(NIGHT*.28)));
+aim=Math.max(-.6,Math.min(1.35,aim+key*dt*1.1));if(on===0&&!still)aim=.33+Math.sin(now*.5)*.22;ang+=(aim-ang)*Math.min(1,dt*9);if(on===1){if(Math.abs(aim-held)>.012){held=aim;doze=0}else{const z=doze;doze+=dt;if(z<3&&doze>=3)say('The lamp has nodded off.','It does that if you leave it still. Give the beam a nudge.')}}else doze=0;
+let G=g.createLinearGradient(0,0,0,hz);G.addColorStop(0,mix('#1c0f2b','#6d5a9c',d));G.addColorStop(1,mix('#5a2a5c','#ffb38a',d));g.fillStyle=G;g.fillRect(0,0,W,hz+20);
+g.fillStyle='#fdf3dc';for(const[x,y,r]of stars){g.globalAlpha=(1-d)*(.3+.6*r)*(still?1:.75+.25*Math.sin(now*2+r*40));g.fillRect(x*W,y*hz*.9,1+r*1.4,1+r*1.4)}g.globalAlpha=1;
+const mx=W*.62,my=hz*.3+d*hz*.5;g.globalAlpha=1-d*.8;g.fillStyle='#f7ebd3';g.beginPath();g.arc(mx,my,26*S,0,7);g.fill();g.fillStyle='#dcc9b8';for(const[a,b,r]of[[-8,-6,6],[9,5,8],[-4,12,4]]){g.beginPath();g.arc(mx+a*S,my+b*S,r*S,0,7);g.fill()}g.globalAlpha=1;
+if(d>0){g.fillStyle='#ffe2a8';g.beginPath();g.arc(W*.78,hz+(1-d)*70*S,46*S,0,7);g.fill()}
+g.fillStyle=mix('#3a1d48','#b06a86',d);g.beginPath();g.moveTo(W*.35,hz+8);g.quadraticCurveTo(W*.5,hz-34*S,W*.62,hz-10*S);g.quadraticCurveTo(W*.8,hz-48*S,W,hz-16*S);g.lineTo(W,hz+8);g.fill();
+const w=still?0:now;for(let i=0;i<6;i++){const k=i/5;sea(hz+k*k*(H-hz)*.72+4*i,mix(mix('#23405a','#0c2433',k),mix('#e59a8c','#2f6f7c',k),d),1.5+k*5,w*(.5+k*.5)+i*2,.02-k*.009);
+if(i===2&&on===1&&t>whale.at&&t<whale.at+13){const a=(t-whale.at)/13,x=W*(.9-a*.4),y=hz+(H-hz)*.24+44*S*(1-Math.sin(a*3.14)),l=inBeam(x,y);g.fillStyle=l||whale.seen?'#7fa6c9':'#142a3d';g.beginPath();g.ellipse(x,y,58*S,24*S,0,Math.PI,0);g.fill();if(l&&!whale.seen){whale.seen=1;say('Not a ship.','A whale. She looks at you for a while, then goes back to what she was doing.');toot(82,2.2,.07)}
+if(whale.seen){g.strokeStyle='#fdf3dc';g.lineWidth=2.5;g.beginPath();for(const q of[-1,1]){g.moveTo(x-20*S,y-22*S);g.quadraticCurveTo(x-20*S+q*6*S,y-54*S,x-20*S+q*18*S,y-42*S)}g.stroke()}}}
+if(on===1){next-=dt;if(next<=0&&t<NIGHT-14){spawn();next=5.4-2*t/NIGHT}}
+const R=Math.hypot(W,H)*1.1,rock=s=>lx+(105+s.z*60)*S;
+g.globalAlpha=(1-d*.6)*(doze<3?1:.2);for(const[a,o]of[[.13,.13],[.08,.2]]){G=g.createRadialGradient(lx,ly,0,lx,ly,R);G.addColorStop(0,`rgba(255,240,190,${o*2.6})`);G.addColorStop(1,`rgba(190,235,215,${o*.35})`);g.fillStyle=G;g.beginPath();g.moveTo(lx,ly);g.lineTo(lx+Math.cos(ang-a)*R,ly+Math.sin(ang-a)*R);g.lineTo(lx+Math.cos(ang+a)*R,ly+Math.sin(ang+a)*R);g.fill()}g.globalAlpha=1;
+ships.sort((a,b)=>a.z-b.z);for(const s of ships){const l=inBeam(s.x,s.y-14*S);s.glow=Math.max(d*.7,Math.min(1,Math.max(0,(s.glow||0)+(l||s.s===1?dt*4:-dt*1.5))));
+if(on===1){if(s.s===0){s.x-=s.v*dt;s.k=Math.max(0,Math.min(1,s.k+(l&&s.x<W?dt/1.15:-dt*.25)));
+if(s.k>=1){s.s=1;log.push({n:s.n,c:s.c,ok:1});say(`${s.n}, carrying ${s.c}`,`“${s.m}”`);toot(140+(1-s.z)*150)}
+else if(s.x<rock(s)){s.s=2;log.push({n:s.n,c:s.c});say(`${s.n} has met the rocks.`,`Everyone is fine. The cargo was ${s.c}.`);toot(70,.8)}}
+else if(s.s===1)s.x+=s.v*1.5*dt;else{s.y+=9*dt;s.g=(s.g||0)+dt}}
+ship(s,now)}
+ships=ships.filter(s=>s.x<W+90&&!(s.g>4));
+tower(now);G=g.createRadialGradient(lx,ly,0,lx,ly,60*S);G.addColorStop(0,'#fff3c4cc');G.addColorStop(1,'#fff3c400');g.fillStyle=G;g.fillRect(lx-70*S,ly-70*S,140*S,140*S);
+if(on===1&&(t>NIGHT+3||t>NIGHT-13&&!ships.some(s=>s.s===0)&&t>NIGHT))finish();
+requestAnimationFrame(frame)}
+const point=e=>{if(on===1)aim=Math.max(-.6,Math.min(1.35,Math.atan2(e.clientY-ly,Math.max(1,e.clientX-lx))))};
+c.tabIndex=-1;c.style.outline='none';c.addEventListener('pointermove',point);c.addEventListener('pointerdown',point);
+addEventListener('keydown',e=>{const k={ArrowUp:-1,ArrowDown:1}[e.key];if(k&&on===1){key=k;e.preventDefault()}});addEventListener('keyup',e=>{if(/^Arrow/.test(e.key))key=0});
+$('go').onclick=$('again').onclick=start;$('snd').onclick=()=>{snd=!snd;$('snd').textContent=snd?'Sound on':'Sound off';$('snd').setAttribute('aria-pressed',snd)};
+requestAnimationFrame(frame);
+}
+</script></body></html>
